@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retort Water Reuse Control — Fuzzy Mamdani Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">RetortReuse HMI</div>
+          <div class="brand-sub">FIS Mamdani · ESP32</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Navigasi Sistem</div>
+      <ul class="nav-list" role="tablist">
+        <li>
+          <button class="nav-btn active" data-view="overview" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Ringkasan &amp; Kontrol
+          </button>
+        </li>
+        <li>
+          <button class="nav-btn" data-view="fuzzy" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Mesin Fuzzy (27 Rules)
+          </button>
+        </li>
+        <li>
+          <button class="nav-btn" data-view="analytics" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Pengujian &amp; Proyeksi
+          </button>
+        </li>
+        <li>
+          <button class="nav-btn" data-view="hardware" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+            Kalibrasi &amp; Hardware
+          </button>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div class="hw-status-box">
+          <div class="hw-status-row">
+            <span><span class="dot-live" id="connDot"></span><strong id="connLabel" style="color:#f1f5f9;">Simulasi Lokal</strong></span>
+            <span class="mono" style="color:#94a3b8;" id="pollInfo">LOCAL</span>
+          </div>
+          <div class="hw-status-row">
+            <span>Mode Kontrol</span>
+            <span class="mono" style="color:#38bdf8;" id="sideModeLabel">AUTO FUZZY</span>
+          </div>
+          <div class="hw-status-row">
+            <span>ADC 16-bit</span>
+            <span class="mono" style="color:#cbd5e1;">ADS1115 I2C</span>
+          </div>
+        </div>
+        <div style="line-height:1.35;color:#64748b;">
+          Ref: Hadist et al. (2026)<br/>
+          Jurnal Al Ulum Vol. 14 No. 1<br/>
+          UMSida · Food-Grade HACCP
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" aria-label="Buka menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div style="min-width:0;">
+            <h1 class="page-title" id="topbarTitle">Kontrol Kelayakan Reuse Air Drain Retort</h1>
+            <div class="page-subtitle" id="topbarSubtitle">Monitoring Multi-Parameter &amp; Solenoid Valve Berbasis Fuzzy Logic Mamdani</div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="pill-badge" id="overrideTopBadge" style="display:none;">OVERRIDE TURBIDITY</span>
+          <span class="pill-badge reuse" id="decisionTopBadge">REUSE</span>
+          <button class="btn btn-sm" id="btnStreamToggle" title="Jalankan simulasi aliran sensor real-time">
+            <span id="streamIcon">▶</span> <span class="hide-sm" id="streamText">Mulai Simulasi</span>
+          </button>
+          <button class="btn btn-primary btn-sm" id="btnLogSample">
+            <span>+</span> <span class="hide-sm">Catat Sampel</span>
+          </button>
+          <button class="btn btn-danger btn-sm" id="btnEstop" title="Tutup semua solenoid valve (Emergency Stop)">
+            Stop Valve
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="content">
+        <!-- Rule Override Warning Banner -->
+        <div class="override-banner" id="overrideBanner">
+          <div>
+            <strong>PERINGATAN RULE OVERRIDE AKTIF (Rule 1–9):</strong>
+            Nilai Turbidity <span class="mono" id="overrideTurbVal">--</span> NTU telah mencapai/melebihi ambang kritis <strong>25 NTU</strong> (Permenkes 32/2017). Parameter pH &amp; TDS diabaikan — aliran diarahkan paksa ke jalur <strong>REJECT (WWTP)</strong>.
+          </div>
+          <span class="tag reject">PRIORITAS TERTINGGI</span>
+        </div>
+
+        <!-- ==================== VIEW 1: OVERVIEW & CONTROL ==================== -->
+        <section class="view-panel active" id="view-overview">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="kpi-card status-reuse" id="kpiDecisionCard">
+              <div class="kpi-top">
+                <span>Keputusan Fuzzy (z*)</span>
+                <span class="mono" id="kpiRuleBadge">R:20</span>
+              </div>
+              <div class="kpi-value">
+                <span id="kpiDecisionText" style="color:var(--reuse);">REUSE</span>
+                <span class="unit mono" id="kpiZStar">82.4</span>
+              </div>
+              <div class="kpi-meta">
+                <span id="kpiDecisionReason" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Layak pakai ulang langsung</span>
+              </div>
+            </div>
+
+            <div class="kpi-card status-ok" id="kpiTurbCard">
+              <div class="kpi-top">
+                <span>Turbidity (Dominan)</span>
+                <span id="kpiTurbTag" class="tag reuse">Low</span>
+              </div>
+              <div class="kpi-value">
+                <span id="kpiTurbVal">4.08</span><span class="unit">NTU</span>
+              </div>
+              <div class="kpi-meta">
+                <span>Batas: &lt; 25 NTU (Permenkes)</span>
+                <span class="mono" id="kpiTurbVolt">3.851 V</span>
+              </div>
+            </div>
+
+            <div class="kpi-card status-ok" id="kpiPhCard">
+              <div class="kpi-top">
+                <span>pH Air Drain</span>
+                <span id="kpiPhTag" class="tag reuse">Netral</span>
+              </div>
+              <div class="kpi-value">
+                <span id="kpiPhVal">6.86</span><span class="unit">pH</span>
+              </div>
+              <div class="kpi-meta">
+                <span>Wajib: 6.5–8.5 (SNI/WHO)</span>
+                <span class="mono" id="kpiPhVolt">3.206 V</span>
+              </div>
+            </div>
+
+            <div class="kpi-card status-ok" id="kpiTdsCard">
+              <div class="kpi-top">
+                <span>TDS (Mineral Terlarut)</span>
+                <span id="kpiTdsTag" class="tag reuse">Low</span>
+              </div>
+              <div class="kpi-value">
+                <span id="kpiTdsVal">260</span><span class="unit">ppm</span>
+              </div>
+              <div class="kpi-meta">
+                <span>Target: &lt; 350 (SNI &lt; 500)</span>
+                <span class="mono" id="kpiTdsVolt">1.239 V</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- P&ID + Right Control Column -->
+          <div class="grid-main">
+            <!-- Left: Live P&ID Schematic + Sliders -->
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Diagram Alir P&amp;ID &amp; Routing Solenoid Valve</h2>
+                    <div class="card-sub">Representasi fisik Gambar 1–3 · Klik valve pada mode <strong>Manual</strong> untuk toggle langsung</div>
+                  </div>
+                  <div class="filter-bar">
+                    <span class="pill-badge" id="activeFlowBadge">Aliran: Tangki Reuse</span>
+                  </div>
+                </div>
+
+                <div class="pid-wrapper">
+                  <svg class="pid-svg" viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg" id="pidSvg">
+                    <defs>
+                      <marker id="arrGray" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                        <polygon points="0 0, 7 3.5, 0 7" fill="#94a3b8"/>
+                      </marker>
+                    </defs>
+
+                    <!-- Input Tank: Mesin Retort -->
+                    <rect x="18" y="106" width="96" height="108" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+                    <rect x="20" y="138" width="92" height="74" rx="8" fill="#38bdf8" fill-opacity="0.45"/>
+                    <text x="66" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">MESIN RETORT</text>
+                    <text x="66" y="158" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Air Drain</text>
+                    <text x="66" y="172" text-anchor="middle" font-size="9.5" fill="#0c4a6e" font-family="Consolas, monospace">121°C / 2 bar</text>
+                    <text x="66" y="192" text-anchor="middle" font-size="9.5" fill="#334155">Input Sampel</text>
+
+                    <!-- Pipe Input -> Sensor Chamber -->
+                    <path d="M114 160 L158 160" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path id="pipeIn" d="M114 160 L158 160" stroke="#0284c7" stroke-width="4" class="pipe-flow"/>
+
+                    <!-- Sensor Chamber -->
+                    <rect x="158" y="108" width="166" height="104" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+                    <text x="241" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">RUANG SENSOR (I2C)</text>
+                    <!-- 3 Sensor Probes -->
+                    <g>
+                      <rect x="172" y="122" width="42" height="60" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+                      <text x="193" y="137" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">TURB</text>
+                      <text x="193" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" font-family="Consolas, monospace" id="pidTurbVal">4.1</text>
+                      <text x="193" y="172" text-anchor="middle" font-size="8.5" fill="#64748b">NTU</text>
+                    </g>
+                    <g>
+                      <rect x="220" y="122" width="42" height="60" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+                      <text x="241" y="137" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">TDS</text>
+                      <text x="241" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" font-family="Consolas, monospace" id="pidTdsVal">260</text>
+                      <text x="241" y="172" text-anchor="middle" font-size="8.5" fill="#64748b">ppm</text>
+                    </g>
+                    <g>
+                      <rect x="268" y="122" width="42" height="60" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+                      <text x="289" y="137" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">pH</text>
+                      <text x="289" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" font-family="Consolas, monospace" id="pidPhVal">6.86</text>
+                      <text x="289" y="172" text-anchor="middle" font-size="8.5" fill="#64748b">unit</text>
+                    </g>
+                    <text x="241" y="201" text-anchor="middle" font-size="9.5" fill="#64748b" font-family="Consolas, monospace">ADS1115 16-bit ADC</text>
+
+                    <!-- ESP32 Controller Box above -->
+                    <line x1="241" y1="74" x2="241" y2="108" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3 2"/>
+                    <rect x="176" y="18" width="130" height="56" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+                    <text x="241" y="39" text-anchor="middle" font-size="11" font-weight="700" fill="#38bdf8">ESP32 DEVKIT</text>
+                    <text x="241" y="55" text-anchor="middle" font-size="9.5" fill="#e2e8f0" font-family="Consolas, monospace" id="pidEspText">FIS z*=82.4 [REUSE]</text>
+                    <!-- Control Signal line to Relay/Valves -->
+                    <path d="M306 46 L422 46 L422 136" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+                    <!-- Pipe Sensor -> Flow Control Gate -->
+                    <path d="M324 160 L392 160" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path id="pipePreGate" d="M324 160 L392 160" stroke="#0284c7" stroke-width="4" class="pipe-flow"/>
+
+                    <!-- Flow Control Valve (Default SV1) -->
+                    <g class="valve-node" data-valve-role="flow" id="pidValveFlow">
+                      <rect class="valve-body" x="392" y="136" width="60" height="48" rx="8" fill="#0284c7" stroke="#0369a1" stroke-width="2"/>
+                      <text x="422" y="156" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" font-family="Consolas, monospace" id="pidFlowLabel">SV1</text>
+                      <text x="422" y="172" text-anchor="middle" font-size="9" font-weight="700" fill="#e0f2fe" id="pidFlowState">OPEN</text>
+                      <text x="422" y="201" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">Flow Gate</text>
+                    </g>
+
+                    <!-- Manifold Vertical Pipe -->
+                    <path d="M452 160 L488 160" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path d="M488 60 L488 260" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+
+                    <!-- Active Manifold Overlay -->
+                    <path id="pipeManifoldStem" d="M452 160 L488 160" stroke="#cbd5e1" stroke-width="4"/>
+
+                    <!-- Branch 1: REUSE (Top) -->
+                    <path d="M488 60 L540 60" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path d="M600 60 L640 60" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path id="pipeReuse" d="M488 160 L488 60 L640 60" fill="none" stroke="#059669" stroke-width="4" opacity="0.25"/>
+                    <g class="valve-node" data-valve-role="Reuse" id="pidValveReuse">
+                      <rect class="valve-body" x="540" y="38" width="60" height="44" rx="8" fill="#059669" stroke="#047857" stroke-width="2"/>
+                      <text x="570" y="56" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" font-family="Consolas, monospace" id="pidReuseLabel">SV2</text>
+                      <text x="570" y="71" text-anchor="middle" font-size="9" font-weight="700" fill="#ecfdf5" id="pidReuseState">OPEN</text>
+                    </g>
+                    <!-- Reuse Tank -->
+                    <rect x="640" y="24" width="104" height="72" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+                    <rect x="642" y="58" width="100" height="36" rx="7" fill="#10b981" fill-opacity="0.35" id="tankReuseFill"/>
+                    <text x="692" y="45" text-anchor="middle" font-size="10.5" font-weight="800" fill="#065f46">TANGKI REUSE</text>
+                    <text x="692" y="61" text-anchor="middle" font-size="9.5" fill="#047857" font-family="Consolas, monospace" id="tankReusePct">Air Bersih</text>
+                    <text x="692" y="80" text-anchor="middle" font-size="9" font-weight="700" fill="#065f46" id="tankReuseVol">0.0 L sesi</text>
+
+                    <!-- Branch 2: TREATMENT (Middle) -->
+                    <path d="M488 160 L540 160" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path d="M600 160 L640 160" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path id="pipeTreatment" d="M488 160 L640 160" fill="none" stroke="#d97706" stroke-width="4" opacity="0.25"/>
+                    <g class="valve-node" data-valve-role="Treatment" id="pidValveTreatment">
+                      <rect class="valve-body" x="540" y="138" width="60" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+                      <text x="570" y="156" text-anchor="middle" font-size="11" font-weight="800" fill="#475569" font-family="Consolas, monospace" id="pidTreatmentLabel">SV3</text>
+                      <text x="570" y="171" text-anchor="middle" font-size="9" font-weight="700" fill="#64748b" id="pidTreatmentState">CLOSE</text>
+                    </g>
+                    <!-- Treatment Tank -->
+                    <rect x="640" y="124" width="104" height="72" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+                    <rect x="642" y="158" width="100" height="36" rx="7" fill="#f59e0b" fill-opacity="0.32" id="tankTreatmentFill"/>
+                    <text x="692" y="145" text-anchor="middle" font-size="10.5" font-weight="800" fill="#92400e">TREATMENT</text>
+                    <text x="692" y="161" text-anchor="middle" font-size="9.5" fill="#b45309" font-family="Consolas, monospace">Filtrasi &amp; pH</text>
+                    <text x="692" y="180" text-anchor="middle" font-size="9" font-weight="700" fill="#92400e" id="tankTreatmentVol">0.0 L sesi</text>
+
+                    <!-- Branch 3: REJECT / WWTP (Bottom) -->
+                    <path d="M488 260 L540 260" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path d="M600 260 L640 260" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <path id="pipeReject" d="M488 160 L488 260 L640 260" fill="none" stroke="#dc2626" stroke-width="4" opacity="0.25"/>
+                    <g class="valve-node" data-valve-role="Reject" id="pidValveReject">
+                      <rect class="valve-body" x="540" y="238" width="60" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+                      <text x="570" y="256" text-anchor="middle" font-size="11" font-weight="800" fill="#475569" font-family="Consolas, monospace" id="pidRejectLabel">SV4</text>
+                      <text x="570" y="271" text-anchor="middle" font-size="9" font-weight="700" fill="#64748b" id="pidRejectState">CLOSE</text>
+                    </g>
+                    <!-- WWTP Tank -->
+                    <rect x="640" y="224" width="104" height="72" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+                    <rect x="642" y="258" width="100" height="36" rx="7" fill="#ef4444" fill-opacity="0.30" id="tankRejectFill"/>
+                    <text x="692" y="245" text-anchor="middle" font-size="10.5" font-weight="800" fill="#991b1b">WWTP / IPAL</text>
+                    <text x="692" y="261" text-anchor="middle" font-size="9.5" fill="#b91c1c" font-family="Consolas, monospace">Reject Limbah</text>
+                    <text x="692" y="280" text-anchor="middle" font-size="9" font-weight="700" fill="#991b1b" id="tankRejectVol">0.0 L sesi</text>
+                  </svg>
+                </div>
+
+                <div class="pid-legend">
+                  <span><span class="legend-dot" style="background:#0284c7;"></span>Aliran Masuk / Flow Gate</span>
+                  <span><span class="legend-dot" style="background:#059669;"></span>Reuse (Layak Pakai)</span>
+                  <span><span class="legend-dot" style="background:#d97706;"></span>Treatment (Pengolahan)</span>
+                  <span><span class="legend-dot" style="background:#dc2626;"></span>Reject (WWTP)</span>
+                </div>
+              </div>
+
+              <!-- Parameter Input Controls -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Simulator &amp; Pengaturan Parameter Sensor</h2>
+                    <div class="card-sub">Geser slider atau pilih skenario uji jurnal (Tabel 5 &amp; Gambar 9) untuk menguji respons sistem</div>
+                  </div>
+                </div>
+
+                <div class="slider-group">
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <div>
+                        <span class="slider-label">Turbidity (Kekeruhan)</span>
+                        <span class="slider-std"> — Prioritas utama · Override ≥ 25 NTU</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <input type="number" id="inputTurb" class="slider-num-input" min="0" max="300" step="0.01" value="4.08" />
+                        <span class="mono" style="font-size:12px;color:var(--text-muted);width:30px;">NTU</span>
+                      </div>
+                    </div>
+                    <input type="range" id="sliderTurb" class="range-slider" min="0" max="150" step="0.01" value="4.08" />
+                    <div class="slider-scale"><span>0 (Low)</span><span>5</span><span>15 (Med)</span><span style="color:#dc2626;font-weight:700;">25 Override</span><span>100</span><span>150+ NTU</span></div>
+                  </div>
+
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <div>
+                        <span class="slider-label">pH (Derajat Keasaman)</span>
+                        <span class="slider-std"> — Netral 6.5–8.5 wajib untuk Reuse</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <input type="number" id="inputPh" class="slider-num-input" min="0" max="14" step="0.01" value="6.86" />
+                        <span class="mono" style="font-size:12px;color:var(--text-muted);width:30px;">pH</span>
+                      </div>
+                    </div>
+                    <input type="range" id="sliderPh" class="range-slider" min="0" max="14" step="0.01" value="6.86" />
+                    <div class="slider-scale"><span>0 (Asam)</span><span>6.0</span><span style="color:#059669;font-weight:700;">6.5–8.5 Netral</span><span>9.0</span><span>14 (Basa)</span></div>
+                  </div>
+
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <div>
+                        <span class="slider-label">TDS (Total Dissolved Solids)</span>
+                        <span class="slider-std"> — Low &lt; 350 ppm (margin +30% dari SNI 500)</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <input type="number" id="inputTds" class="slider-num-input" min="0" max="2000" step="1" value="260" />
+                        <span class="mono" style="font-size:12px;color:var(--text-muted);width:30px;">ppm</span>
+                      </div>
+                    </div>
+                    <input type="range" id="sliderTds" class="range-slider" min="0" max="1200" step="1" value="260" />
+                    <div class="slider-scale"><span>0 (Low)</span><span>200</span><span style="color:#059669;font-weight:700;">350</span><span>500 SNI</span><span>700</span><span>1200+ ppm</span></div>
+                  </div>
+                </div>
+
+                <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+                  <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.04em;">Preset Cepat Skenario Uji Jurnal</div>
+                  <div class="chip-row" id="presetChipRow"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: LCD Display + Valve Control + Active Rule -->
+            <div class="stack-col">
+              <!-- LCD 20x4 Emulator -->
+              <div class="card">
+                <div class="card-header" style="margin-bottom:10px;">
+                  <div>
+                    <h2 class="card-title">Display LCD 20×4 I2C (Emulator)</h2>
+                    <div class="card-sub">Format real-time sesuai Gambar 9 jurnal</div>
+                  </div>
+                  <span class="tag neutral mono">ADDR 0x27</span>
+                </div>
+                <div class="lcd-bezel">
+                  <div class="lcd-screen" id="lcdScreen">Turb:  4.08 NTU
+TDS :   260 ppm
+pH  :  6.86 R:20
+Keputusan: REUSE</div>
+                  <div class="lcd-meta">
+                    <span>HD44780 20x4</span>
+                    <span id="lcdBacklightStatus">BACKLIGHT: ON</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Solenoid Valve Control Panel -->
+              <div class="card">
+                <div class="card-header" style="margin-bottom:10px;">
+                  <div>
+                    <h2 class="card-title">Panel Kontrol Solenoid Valve</h2>
+                    <div class="card-sub" id="valveSchemeLabel">Skema Rangkaian &amp; Hal. 3–4 (4-Ch Relay 5V)</div>
+                  </div>
+                </div>
+
+                <div class="mode-switch" role="group" aria-label="Mode kontrol valve">
+                  <button class="mode-btn active" id="btnModeAuto">AUTO (Fuzzy)</button>
+                  <button class="mode-btn manual" id="btnModeManual">MANUAL Override</button>
+                </div>
+
+                <div class="valve-grid" id="valveGrid"></div>
+
+                <div class="callout warn" id="manualWarnBox" style="display:none;margin-top:12px;">
+                  <strong>Mode Manual Aktif:</strong> Keputusan otomatis fuzzy sedang di-override operator. Pastikan <em>Flow Gate</em> terbuka saat mengalirkan air ke salah satu tangki tujuan.
+                </div>
+              </div>
+
+              <!-- Active Dominant Rule Card -->
+              <div class="card">
+                <div class="card-header" style="margin-bottom:8px;">
+                  <h2 class="card-title">Aturan Dominan Teraktivasi</h2>
+                  <span class="tag neutral mono" id="dominantAlphaBadge">α = 0.368</span>
+                </div>
+                <div id="dominantRuleBox" style="font-size:12.5px;color:var(--text-secondary);line-height:1.55;">
+                  IF Turbidity = <strong>Low</strong> AND TDS = <strong>Low</strong> AND pH = <strong>Netral</strong> → <strong>Reuse</strong>
+                </div>
+                <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:11.5px;color:var(--text-muted);" id="activeRuleCountText">4 dari 27 aturan aktif</span>
+                  <button class="btn btn-sm" id="btnGoFuzzy">Lihat 27 Rules →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Time Trend -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Tren Real-Time Nilai Defuzzifikasi (z*) &amp; Turbidity</h2>
+                <div class="card-sub">30 pembacaan terakhir dari simulasi/stream sensor atau pencatatan manual</div>
+              </div>
+              <button class="btn btn-sm" id="btnClearTrend">Reset Grafik</button>
+            </div>
+            <div class="chart-box" id="trendChart"></div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 2: FUZZY ENGINE ==================== -->
+        <section class="view-panel" id="view-fuzzy">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Fungsi Keanggotaan — Turbidity (Gambar 4)</h2>
+                  <div class="card-sub">Low [0,0,2.5,5] · Med [2.5,15,25] · High [20,25,200,200]</div>
+                </div>
+                <span class="mono" style="font-weight:700;" id="fzTurbRead">4.08 NTU</span>
+              </div>
+              <div class="chart-box" id="mfTurbChart"></div>
+              <div class="mu-pills" id="muTurbPills"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Fungsi Keanggotaan — pH (Gambar 5)</h2>
+                  <div class="card-sub">Asam [0,0,6.0,7.0] · Netral [6.5,7.0,8.5] · Basa [8.0,8.5,14,14]</div>
+                </div>
+                <span class="mono" style="font-weight:700;" id="fzPhRead">6.86 pH</span>
+              </div>
+              <div class="chart-box" id="mfPhChart"></div>
+              <div class="mu-pills" id="muPhPills"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Fungsi Keanggotaan — TDS (Gambar 6)</h2>
+                  <div class="card-sub">Low [0,0,200,350] · Med [300,500,700] · High [500,800,2000,2000]</div>
+                </div>
+                <span class="mono" style="font-weight:700;" id="fzTdsRead">260 ppm</span>
+              </div>
+              <div class="chart-box" id="mfTdsChart"></div>
+              <div class="mu-pills" id="muTdsPills"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Agregasi &amp; Defuzzifikasi Centroid (Gambar 7)</h2>
+                  <div class="card-sub">Reject [0,0,14,40] · Treatment [30,50,70] · Reuse [60,85,100,100]</div>
+                </div>
+                <span class="tag reuse" id="fzOutTag">REUSE</span>
+              </div>
+              <div class="chart-box" id="defuzzChart"></div>
+              <div class="formula-box">
+                <span>z* = Σ(zᵢ · μ(zᵢ)) / Σμ(zᵢ) = <strong id="fzNum">0</strong> / <strong id="fzDen">0</strong></span>
+                <span style="font-weight:800;font-size:14px;color:var(--primary-dark);">z* = <span id="fzZResult">0.00</span></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 27 Rule Base Matrix -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Matriks 27 Basis Aturan Fuzzy Mamdani (Max-Min)</h2>
+                <div class="card-sub">Distribusi jurnal: 9 Reject (33.3% override Turbidity ≥ 25 NTU) · 16 Treatment (59.3%) · 2 Reuse (7.4%: R11 &amp; R20)</div>
+              </div>
+              <div class="filter-bar">
+                <select class="select-input" id="ruleFilter">
+                  <option value="all">Semua Rule (27)</option>
+                  <option value="active">Hanya Rule Aktif (α &gt; 0)</option>
+                  <option value="Reuse">Output: Reuse (2)</option>
+                  <option value="Treatment">Output: Treatment (16)</option>
+                  <option value="Reject">Output: Reject Override (9)</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rule</th>
+                    <th>Turbidity</th>
+                    <th>TDS</th>
+                    <th>pH</th>
+                    <th>Output</th>
+                    <th>Derajat α = min(μT, μTDS, μpH)</th>
+                    <th>Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="ruleTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: ANALYTICS & PROJECTION ==================== -->
+        <section class="view-panel" id="view-analytics">
+          <!-- Verification Table 5 -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Verifikasi Akurasi Logika Fuzzy (Tabel 5 Jurnal)</h2>
+                <div class="card-sub">Perbandingan langsung 6 skenario perhitungan manual jurnal vs output engine dashboard</div>
+              </div>
+              <div class="filter-bar">
+                <span class="pill-badge reuse" id="verifyAccuracyBadge">Akurasi: 100% (6/6 Sesuai)</span>
+                <button class="btn btn-primary btn-sm" id="btnRunVerify">Jalankan Uji Semua</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Skenario</th>
+                    <th>Turbidity (NTU)</th>
+                    <th>TDS (ppm)</th>
+                    <th>pH</th>
+                    <th>Manual (Jurnal)</th>
+                    <th>Output Engine</th>
+                    <th>Nilai z*</th>
+                    <th>Hasil</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="verifyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Distribution Comparison: Paper 30 Samples vs Live Session -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Distribusi 30 Sampel Pengujian (Tabel 6 &amp; 8)</h2>
+                  <div class="card-sub">Total volume pengujian: 18.000 mL (18 L) · Potensi recovery 93.33%</div>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:center;" class="donut-grid">
+                <div id="paperDonut"></div>
+                <div id="paperDistList" style="display:flex;flex-direction:column;gap:10px;"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Statistik Sesi Dashboard Saat Ini</h2>
+                  <div class="card-sub">Rekap keputusan sampel yang dicatat selama sesi ini</div>
+                </div>
+                <button class="btn btn-sm" id="btnExportCsv">Export CSV</button>
+              </div>
+              <div style="display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:center;" class="donut-grid">
+                <div id="sessionDonut"></div>
+                <div id="sessionDistList" style="display:flex;flex-direction:column;gap:10px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Industrial Scale Water Savings Calculator -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Kalkulator Proyeksi Penghematan Air Skala Industri (Hal. 12)</h2>
+                <div class="card-sub">Default sesuai jurnal: 700 L/batch · 6 batch/hari · 25 hari/bulan · Recovery 93.33%</div>
+              </div>
+              <button class="btn btn-sm" id="btnResetProj">Reset Default Jurnal</button>
+            </div>
+            <div class="proj-inputs">
+              <div class="field">
+                <label for="projVol">Volume Air / Batch (L)</label>
+                <input type="number" id="projVol" class="text-input mono" value="700" min="10" step="10" />
+              </div>
+              <div class="field">
+                <label for="projBatches">Jumlah Batch / Hari</label>
+                <input type="number" id="projBatches" class="text-input mono" value="6" min="1" step="1" />
+              </div>
+              <div class="field">
+                <label for="projDays">Hari Kerja / Bulan</label>
+                <input type="number" id="projDays" class="text-input mono" value="25" min="1" max="31" step="1" />
+              </div>
+              <div class="field">
+                <label for="projTariff">Estimasi Tarif Air (Rp / m³)</label>
+                <input type="number" id="projTariff" class="text-input mono" value="12500" min="0" step="500" />
+              </div>
+            </div>
+            <div class="metric-strip" id="projMetrics"></div>
+          </div>
+
+          <!-- Session Log Table -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Riwayat Log Keputusan Sampel</h2>
+                <div class="card-sub">Traceability audit HACCP — setiap keputusan mencatat rule dominan &amp; solenoid aktif</div>
+              </div>
+              <div class="filter-bar">
+                <button class="btn btn-sm" id="btnClearLog">Hapus Log</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Waktu</th>
+                    <th>Turb (NTU)</th>
+                    <th>pH</th>
+                    <th>TDS (ppm)</th>
+                    <th>z*</th>
+                    <th>Keputusan</th>
+                    <th>Rule</th>
+                    <th>Valve Aktif</th>
+                  </tr>
+                </thead>
+                <tbody id="logTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 4: HARDWARE & CALIBRATION ==================== -->
+        <section class="view-panel" id="view-hardware">
+          <!-- Calibration Charts -->
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-header" style="margin-bottom:8px;">
+                <div>
+                  <h2 class="card-title">Kalibrasi Turbidity (Tabel 2)</h2>
+                  <div class="card-sub mono">Slope: -0.000667 V/NTU · Repeat &lt;0.3%</div>
+                </div>
+              </div>
+              <div id="calTurbChart"></div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:8px;">
+                1 NTU: <span class="mono">3.853V</span> · 25 NTU: <span class="mono">3.837V</span> · 50 NTU: <span class="mono">3.821V</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header" style="margin-bottom:8px;">
+                <div>
+                  <h2 class="card-title">Kalibrasi pH (Tabel 3)</h2>
+                  <div class="card-sub mono">Sensitivitas: -0.151 V/pH · Repeat &lt;0.25%</div>
+                </div>
+              </div>
+              <div id="calPhChart"></div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:8px;">
+                4.01: <span class="mono">3.636V</span> · 6.86: <span class="mono">3.208V</span> · 9.18: <span class="mono">2.854V</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header" style="margin-bottom:8px;">
+                <div>
+                  <h2 class="card-title">Kalibrasi TDS (Tabel 4)</h2>
+                  <div class="card-sub mono">Slope: +1.524 mV/ppm · Error 0.296%</div>
+                </div>
+              </div>
+              <div id="calTdsChart"></div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:8px;">
+                500 ppm: <span class="mono">1.605V</span> · 1000 ppm: <span class="mono">2.367V</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Standards & Descriptive Stats -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Validasi Standar Food-Grade (Tabel 9)</h2>
+              </div>
+              <div class="table-wrap">
+                <table style="min-width:440px;">
+                  <thead>
+                    <tr>
+                      <th>Parameter</th>
+                      <th>Standar Referensi</th>
+                      <th>Threshold Sistem</th>
+                      <th>Validasi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stdTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Statistik Deskriptif 30 Sampel (Tabel 7)</h2>
+              </div>
+              <div class="table-wrap">
+                <table style="min-width:440px;">
+                  <thead>
+                    <tr>
+                      <th>Parameter</th>
+                      <th>Min</th>
+                      <th>Max</th>
+                      <th>Rata-rata</th>
+                      <th>Std. Dev</th>
+                    </tr>
+                  </thead>
+                  <tbody id="statsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Valve Labeling Toggle & ESP32 API Connector -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Pemetaan Label Solenoid Valve</h2>
+                  <div class="card-sub">Catatan konsistensi penomoran pada dokumen jurnal</div>
+                </div>
+              </div>
+              <div class="callout warn" style="margin-bottom:12px;">
+                Pada <strong>Gambar 2 &amp; Hal. 3–4</strong> tertulis: SV1 = Flow Control, SV2 = Reuse, SV3 = Treatment, SV4 = WWTP.<br/>
+                Sedangkan pada <strong>Tabel 6 &amp; Hal. 10–11</strong> tertulis: SV1 = Reuse, SV2 = Treatment, SV3 = Reject, SV4 = Flow Control.
+              </div>
+              <div class="field">
+                <label for="valveSchemeSelect">Pilih Konvensi Label yang Ditampilkan di Dashboard</label>
+                <select id="valveSchemeSelect" class="select-input">
+                  <option value="hardware">Skema Rangkaian &amp; Hal. 3–4 (SV1 Gate, SV2 Reuse, SV3 Treatment, SV4 WWTP)</option>
+                  <option value="table6">Penomoran Tabel 6 &amp; Hal. 10–11 (SV1 Reuse, SV2 Treatment, SV3 Reject, SV4 Gate)</option>
+                </select>
+              </div>
+              <div style="margin-top:14px;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--text-secondary);">Spesifikasi Perangkat Keras</div>
+                <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text-secondary);line-height:1.7;">
+                  <li>Mikrokontroler: <strong>ESP32 DevKit</strong> (WiFi + I2C)</li>
+                  <li>ADC Presisi: <strong>ADS1115 16-bit</strong> (konversi sinyal analog sensor)</li>
+                  <li>Aktuator: <strong>Modul Relay 4-Channel 5V</strong> + 4× <strong>Solenoid Valve 12V</strong></li>
+                  <li>Catu Daya: <strong>Step-Down 12V → 5V</strong> teregulasi</li>
+                  <li>Display Lokal: <strong>LCD 20×4 I2C</strong> (alamat 0x27)</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Integrasi Live ESP32 (Bidirectional REST API)</h2>
+                  <div class="card-sub">Baca sensor (GET) &amp; kirim perintah mode/valve/E-Stop (POST) secara real-time</div>
+                </div>
+                <span class="tag neutral mono" id="espCardStatus">OFFLINE</span>
+              </div>
+              <div class="field" style="margin-bottom:10px;">
+                <label for="espEndpoint">Alamat Base URL ESP32 (contoh: http://192.168.1.50 atau http://retortreuse.local)</label>
+                <input type="text" id="espEndpoint" class="text-input mono" placeholder="http://192.168.1.50" />
+              </div>
+              <div class="filter-bar" style="margin-bottom:12px;">
+                <label style="font-size:12px;color:var(--text-secondary);">Polling:</label>
+                <select id="espInterval" class="select-input">
+                  <option value="1000">1 detik</option>
+                  <option value="2000" selected>2 detik</option>
+                  <option value="5000">5 detik</option>
+                </select>
+                <button class="btn btn-sm" id="btnEspTest">Tes Ping</button>
+                <button class="btn btn-primary btn-sm" id="btnEspConnect">Hubungkan ESP32</button>
+                <button class="btn btn-sm" id="btnEspDisconnect" disabled>Putuskan</button>
+              </div>
+
+              <!-- Live Telemetry Mini Grid -->
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px;">
+                <div class="metric-tile" style="padding:8px 10px;">
+                  <div class="m-label" style="font-size:10.5px;">IP / Host</div>
+                  <div class="mono" style="font-size:11.5px;font-weight:700;margin-top:2px;overflow:hidden;text-overflow:ellipsis;" id="espTelIp">—</div>
+                </div>
+                <div class="metric-tile" style="padding:8px 10px;">
+                  <div class="m-label" style="font-size:10.5px;">WiFi RSSI</div>
+                  <div class="mono" style="font-size:11.5px;font-weight:700;margin-top:2px;" id="espTelRssi">—</div>
+                </div>
+                <div class="metric-tile" style="padding:8px 10px;">
+                  <div class="m-label" style="font-size:10.5px;">Latensi</div>
+                  <div class="mono" style="font-size:11.5px;font-weight:700;margin-top:2px;" id="espTelLatency">—</div>
+                </div>
+                <div class="metric-tile" style="padding:8px 10px;">
+                  <div class="m-label" style="font-size:10.5px;">Uptime / Heap</div>
+                  <div class="mono" style="font-size:11.5px;font-weight:700;margin-top:2px;" id="espTelUptime">—</div>
+                </div>
+              </div>
+
+              <div class="callout" id="espDiagBox" style="margin-bottom:12px;font-size:12px;">
+                Firmware siap pakai tersedia di <strong><code>esp32_retort_fuzzy/esp32_retort_fuzzy.ino</code></strong>. Jika WiFi utama gagal, ESP32 membuat AP fallback <strong><code>RetortReuse-ESP32</code></strong> (<code>http://192.168.4.1</code>).
+              </div>
+
+              <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+                <span>Kontrak API (GET <code>/api/sensors</code> · POST <code>/api/control</code>):</span>
+                <button class="btn btn-sm" id="btnCopyJson" style="padding:2px 8px;font-size:11px;">Salin</button>
+              </div>
+              <pre class="code-block" id="jsonSnippet">{
+  "turbidity": 12.93, "ph": 5.66, "tds": 332,
+  "zStar": 50.0, "decision": "Treatment", "ruleId": 13,
+  "mode": "AUTO", "estop": false,
+  "valves": { "flow": true, "Reuse": false, "Treatment": true, "Reject": false }
+}</pre>
+            </div>
+          </div>
+
+          <!-- Wiring Pinout ESP32 Reference Card -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Skema Wiring Pin ESP32 DevKit (Sesuai Firmware)</h2>
+                <div class="card-sub">Panduan lengkap &amp; instalasi library tersedia di <code>esp32_retort_fuzzy/README.md</code></div>
+              </div>
+              <span class="tag neutral mono">I2C: GPIO21/22</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Komponen</th>
+                    <th>Pin Modul</th>
+                    <th>Pin ESP32</th>
+                    <th>Alamat / Fungsi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>ADS1115 (ADC 16-bit)</strong></td><td class="mono">SDA / SCL</td><td class="mono">GPIO 21 / GPIO 22</td><td>I2C <code>0x48</code> · Gain 1× (±4.096V)</td></tr>
+                  <tr><td><strong>Sensor Turbidity / pH / TDS</strong></td><td class="mono">AOUT</td><td class="mono">ADS A0 / A1 / A2</td><td>Pembacaan analog presisi tinggi</td></tr>
+                  <tr><td><strong>LCD 20×4 I2C</strong></td><td class="mono">SDA / SCL</td><td class="mono">GPIO 21 / GPIO 22</td><td>I2C <code>0x27</code> (atau <code>0x3F</code>) · VCC 5V</td></tr>
+                  <tr><td><strong>Relay Ch 1 — SV1</strong></td><td class="mono">IN1</td><td class="mono">GPIO 26</td><td>Flow Control Gate (Active-LOW)</td></tr>
+                  <tr><td><strong>Relay Ch 2 — SV2</strong></td><td class="mono">IN2</td><td class="mono">GPIO 27</td><td>Tangki Reuse (Air Bersih)</td></tr>
+                  <tr><td><strong>Relay Ch 3 — SV3</strong></td><td class="mono">IN3</td><td class="mono">GPIO 14</td><td>Tangki Treatment (Filtrasi &amp; pH)</td></tr>
+                  <tr><td><strong>Relay Ch 4 — SV4</strong></td><td class="mono">IN4</td><td class="mono">GPIO 12</td><td>WWTP / Reject Limbah</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="fuzzy.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
